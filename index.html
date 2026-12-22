@@ -176,7 +176,7 @@
       <div class="title-slot" aria-hidden="true"></div>
       <h2 class="sr-only">Distribution sort versus merge sort — live demo</h2>
       <div class="page-body">
-        <p class="demo-intro">The distribution sort samples the data, fits a CDF with a <em>Kolmogorov–Smirnov test</em>, and drops every value straight into its bucket. Merge sort has to keep comparing. Same data, same budget of operations per tick.</p>
+        <p class="demo-intro">The distribution sort learns the shape of the data from a small sample, sends each value to the right <em>neighborhood</em>, then straight to its place. Merge sort has to keep comparing. Same data, same budget of operations per tick.</p>
         <div class="demo-stage" data-stage></div>
         <div class="demo-controls" data-controls></div>
         <div class="demo-readout mono small" data-readout></div>
@@ -186,17 +186,110 @@
           <a class="ext" href="https://github.com/DhruvKhemka1" target="_blank" rel="noopener" aria-label="Distribution Sort on GitHub">GitHub ↗</a>
         </div>
         <h3>Expected Linear-Time Distribution Sort</h3>
-        <p>A sort that buckets values by a CDF fit to a random sample — uniform, normal or exponential via a Kolmogorov–Smirnov test, else an empirical CDF.</p>
+        <p>A sort that works out where each value belongs instead of comparing values with each other. The new C++ version does it in two small steps that fit in the CPU’s fast memory.</p>
         <div class="metrics">
-          <div><span class="stat up" data-count>3.6×</span><span class="mono small muted">vs merge sort</span></div>
-          <div><span class="stat">O(n)</span><span class="mono small muted">expected</span></div>
-          <div><span class="stat" data-count>405K</span><span class="mono small muted">real file records</span></div>
+          <div><span class="stat up" data-count>2.4×</span><span class="mono small muted">vs std::sort</span></div>
+          <div><span class="stat up" data-count>4.4×</span><span class="mono small muted">vs my last version</span></div>
+          <div><span class="stat">Lean 4</span><span class="mono small muted">correctness proof</span></div>
         </div>
-        <p class="small muted">2.0–3.6× faster than merge sort on 1M generated values and up to 2.7× on real macOS file records. Heavy duplicates erase the gain; output verified against <code>sorted()</code>.</p>
-        <div class="tags"><span>Python</span><span>statistics</span><span>bisect</span></div>
+        <p class="small muted">Sorting 1M values, median of 11 randomly generated distributions on an Apple A18 Pro. Worst case O(n log n). For short lists, under about 1,000 values, <code>std::sort</code> is as good or better.</p>
+        <div class="tags"><span>C++17</span><span>Python</span><span>Lean 4</span></div>
+        <a class="run-demo" href="#/projects/sort/how">See how it works →</a>
       </article>
         <div class="demo-foot">
+          <a class="next" href="#/projects/sort/how">How it works →</a>
           <a class="next" href="#/projects">← All projects</a>
+          <a class="next" href="https://github.com/DhruvKhemka1" target="_blank" rel="noopener">Source on GitHub ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- EXPLAINER: how the sort works (nested under Sort Race) -->
+    <section class="page demo" data-page="projects/sort/how" data-title="How It Works" hidden>
+      <div class="title-slot" aria-hidden="true"></div>
+      <h2 class="sr-only">How the distribution sort works</h2>
+      <div class="page-body">
+        <p class="demo-intro">Most sorts ask “is this value bigger than that one?” over and over. This one asks a different question: <em>how many values are smaller than this one?</em> The answer is the value’s place in the sorted list. Scroll down, and the dust will act it out.</p>
+
+        <div class="how-step">
+          <span class="how-num mono small">1</span>
+          <h3>Guess the position</h3>
+          <p>Say 1,000 exam papers need sorting by score. If you know that 80% of students scored below 82, then a paper with 82 belongs near position 800. No comparing needed. The curve that turns a score into “what share is lower” is called the <em>CDF</em>. Move across the picture to try other scores.</p>
+          <div class="demo-stage" data-stage data-scene="guess"></div>
+          <div class="demo-controls" data-controls></div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">2</span>
+          <h3>Learn the shape from a sample</h3>
+          <p>The sort doesn’t know the curve, so it looks at a few random values and cuts the range so that each piece gets <em>the same number of samples</em>. Where values are packed together the pieces are narrow. Where they are rare, the pieces are wide. Fewer than 1 in 100 values are sampled.</p>
+          <div class="demo-stage" data-scene="sample"></div>
+          <div class="demo-controls"></div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">3</span>
+          <h3>Split into neighborhoods</h3>
+          <p>Every value moves to its piece, like sorting mail by city. Inside a piece the order is still a mess, but everything in one piece is smaller than everything in the next. The real code uses up to 1,024 pieces of about 2,000 values. Short lists skip this step.</p>
+          <div class="demo-stage" data-scene="split"></div>
+          <div class="demo-controls"></div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">4</span>
+          <h3>Spread, then tidy</h3>
+          <p>Now zoom into one piece. It covers such a small range that a <em>straight line</em> is a good guess: a value halfway between the smallest and the largest goes to the middle. Almost everything lands in the right place, and a few swaps between neighbors finish the job.</p>
+          <div class="demo-stage" data-scene="spread"></div>
+          <div class="demo-controls"></div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">5</span>
+          <h3>When the guess is wrong</h3>
+          <p>Real data is awkward. If one bucket gets <em>crowded</em>, the sort zooms in and spreads that bucket again by itself. If one value is <em>repeated</em> a lot, all its copies are set aside in a single pass, because equal values are already in order.</p>
+          <div class="demo-stage" data-scene="wrong"></div>
+          <div class="demo-controls"></div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">6</span>
+          <h3>Why two small steps beat one big one</h3>
+          <p>My last version sent each value straight to its final spot. That is fewer moves, but the spots are scattered all over memory, and a CPU keeps only a little memory close by. Nearly every move was a <em>slow trip</em>. Two moves that stay close by are quicker than one that doesn’t.</p>
+          <div class="demo-stage" data-scene="memory"></div>
+          <div class="demo-controls"></div>
+          <p class="how-note small muted">Each tile is a block of memory. The bright ones are close to the CPU right now. This is a toy model: a slow trip costs 12 times as much as a quick one.</p>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">7</span>
+          <h3>What it buys</h3>
+          <p>These are real measurements: the time spent on each value as the list grows. A flat line means the total time is linear. Lower is faster. Move across the picture to read the numbers.</p>
+          <div class="demo-stage" data-scene="speed"></div>
+          <div class="demo-controls"></div>
+          <p class="how-note small muted">Median of 11 randomly generated distributions, Apple A18 Pro.</p>
+        </div>
+
+        <div class="projects how-cards">
+          <article class="card project">
+            <h3>Never wrong</h3>
+            <p>A bad sample or bad luck can make the sort slower, but the result is always in order.</p>
+            <p class="small muted">The method is proven in Lean, a proof checker, including the rounding of decimal numbers. The code itself is tested on 7,250 lists.</p>
+          </article>
+          <article class="card project">
+            <h3>Never terrible</h3>
+            <p>If the guess keeps failing, merge sort takes over after 6 rounds. The worst case is O(n log n).</p>
+            <p class="small muted">Also proven in Lean.</p>
+          </article>
+          <article class="card project">
+            <h3>Close to linear</h3>
+            <p>Each split makes up to 1,024 pieces, so even an enormous list needs only a few splits.</p>
+            <p class="small muted">At most 5 for any list a 64-bit computer can hold, if the pieces come out reasonably even. They did in every size measured.</p>
+          </article>
+        </div>
+
+        <div class="demo-foot">
+          <a class="next" href="#/projects/sort">← Back to the race</a>
+          <a class="next" href="#/projects">All projects</a>
           <a class="next" href="https://github.com/DhruvKhemka1" target="_blank" rel="noopener">Source on GitHub ↗</a>
         </div>
       </div>
@@ -288,6 +381,7 @@
   </main>
 
   <script src="demos.js"></script>
+  <script src="sort-demos.js"></script>
   <script>
     // Million-grain WebGL engine by default; the original engine if WebGL2 is missing (or with ?cpu in the address)
     (function () {

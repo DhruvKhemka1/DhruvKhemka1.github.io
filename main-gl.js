@@ -977,7 +977,7 @@
   };
 
   let currentId = "";
-  const parentOf = (id) => (id.includes("/") ? id.split("/")[0] : id === "" ? null : "");
+  const parentOf = (id) => (id.includes("/") ? id.slice(0, id.lastIndexOf("/")) : id === "" ? null : "");
 
   const openGraph = (id, prev) => {
     const wasGraph = mode === "home";
@@ -1047,7 +1047,7 @@
      ========================================================= */
   const ticks = [
     ["NYU·GPA", "3.79", "Dean’s List"],
-    ["DIST-SORT", "▲3.6×", "vs merge sort"],
+    ["DIST-SORT", "▲2.4×", "vs std::sort"],
     ["ORDER-BOOK", "1000/1000", "randomized tests passed"],
     ["JEE-ADV", "AIR 512", "All India Rank"],
     ["IMO", "GOLD", "Zonal Rank 3"],

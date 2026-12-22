@@ -537,3 +537,33 @@ body.mode-page .progress { opacity: 1; }
   .spark .sma { stroke-dashoffset: 0; }
   .spark .cross { opacity: 1; }
 }
+
+/* ---------- sort explainer (projects/sort/how) ---------- */
+.how-step { margin-top: 84px; }
+.demo-intro + .how-step { margin-top: 48px; }
+.how-step h3 { font-size: clamp(1.5rem, 3vw, 2rem); }
+.how-step > p { max-width: 72ch; color: #cfcec9; margin: 10px 0 18px; }
+.how-step > .how-note { color: var(--muted); margin: 12px 0 0; }
+.how-num {
+  display: inline-grid; place-items: center;
+  width: 28px; height: 28px; margin-bottom: 10px;
+  color: var(--accent); border: 1px solid var(--accent); border-radius: 50%;
+}
+.how-cards { margin-top: 84px; }
+[data-scene] { touch-action: pan-y; }
+
+/* words and lines drawn over the dust */
+.how-lab {
+  position: absolute; left: 0; top: 0;
+  color: var(--muted); line-height: 1.4; white-space: nowrap; pointer-events: none;
+  text-shadow: 0 0 6px var(--bg), 0 0 6px var(--bg), 0 0 2px var(--bg);
+}
+.how-lab.wrap { white-space: normal; max-width: calc(100% - 28px); }
+.how-lab b { color: var(--ink); font-weight: 500; }
+.how-lab.hot, .how-lab .hot { color: var(--accent); }
+.how-line { position: absolute; left: 0; top: 0; width: 1px; background: rgba(236, 235, 230, 0.35); pointer-events: none; }
+
+@media (max-width: 640px) {
+  .how-step { margin-top: 64px; }
+  .how-lab { font-size: 0.7rem; }
+}

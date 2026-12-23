@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <!-- Change ?v= on every file below when any of them changes, so browsers never mix old and new copies -->
-  <link rel="stylesheet" href="styles.css?v=20261222e" />
+  <link rel="stylesheet" href="styles.css?v=20261222k" />
 </head>
 <body>
   <canvas id="dust" aria-hidden="true"></canvas>
@@ -37,6 +37,7 @@
         <a href="#/projects/orderbook">Order Book</a>
         <a href="#/projects/sort">Sort Race</a>
         <a href="#/projects/crossover">Crossover</a>
+        <a class="idea" href="#/projects/unsaid">Unsaid</a>
       </nav>
       <nav class="hero-nav" data-nav="" aria-label="Primary">
         <a href="#/about">About</a>
@@ -153,21 +154,173 @@
         <article class="card project project-detail">
         <div class="project-head">
           <span class="mono small muted">P/01</span>
-          <a class="ext" href="https://github.com/DhruvKhemka1" target="_blank" rel="noopener" aria-label="Limit Order Book on GitHub">GitHub ↗</a>
+          <a class="ext" href="https://github.com/DhruvKhemka1/Limit-Order-Book-ADT-Engine" target="_blank" rel="noopener" aria-label="Limit Order Book on GitHub">GitHub ↗</a>
         </div>
         <h3>Limit Order Book &amp; Matching Engine</h3>
         <p>An exchange-style engine that fills limit and market orders by price-time priority, handling partial fills and logging every trade.</p>
         <div class="metrics">
-          <div><span class="stat">O(log n)</span><span class="mono small muted">best price</span></div>
-          <div><span class="stat">O(1)</span><span class="mono small muted">cancel</span></div>
-          <div><span class="stat" data-count>1,000</span><span class="mono small muted">randomized test runs</span></div>
+          <div><span class="stat up" data-count>6,800×</span><span class="mono small muted">vs brute force</span></div>
+          <div><span class="stat">1 step</span><span class="mono small muted">to cancel any order</span></div>
+          <div><span class="stat" data-count>130,105</span><span class="mono small muted">test trades, all identical</span></div>
         </div>
-        <p class="small muted">Price levels are dicts of deques with heaps over bid/ask prices; cancels use lazy deletion. Verified against a brute-force reference book on 1,000 randomized 200-message sequences.</p>
+        <p class="small muted">Filling an order with 100,000 others waiting, Python on an Apple A18 Pro. Prices are kept in heaps, each price has its own queue, and cancelled orders are marked and skipped later. Tested against a deliberately simple book on 1,000 random sequences of 200 messages.</p>
         <div class="tags"><span>Python</span><span>heapq</span><span>collections</span><span>pytest</span></div>
+        <a class="run-demo" href="#/projects/orderbook/how">See how it works →</a>
       </article>
         <div class="demo-foot">
+          <a class="next" href="#/projects/orderbook/how">How it works →</a>
           <a class="next" href="#/projects">← All projects</a>
-          <a class="next" href="https://github.com/DhruvKhemka1" target="_blank" rel="noopener">Source on GitHub ↗</a>
+          <a class="next" href="https://github.com/DhruvKhemka1/Limit-Order-Book-ADT-Engine" target="_blank" rel="noopener">Source on GitHub ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- EXPLAINER: how the order book works -->
+    <section class="page demo" data-page="projects/orderbook/how" data-title="How It Works" hidden>
+      <div class="title-slot" aria-hidden="true"></div>
+      <h2 class="sr-only">How the limit order book works</h2>
+      <div class="page-body">
+        <p class="demo-intro">Every stock exchange has a program in the middle that decides <em>who trades with whom</em>. It has to be fair, it has to be exact, and it has to answer in an instant, even when a hundred thousand orders are waiting.</p>
+        <p class="demo-intro">This page builds one up piece by piece: the rules, the three data structures that make them quick, one nasty trap, and how I checked that it is right.</p>
+        <nav class="how-nav mono small" aria-label="On this page"></nav>
+
+        <div class="how-step">
+          <span class="how-num mono small">1</span>
+          <h3>Buyers, sellers and a gap</h3>
+          <p>When you buy a share there is no shop with a price tag. There is a list of people who want to buy and a list of people who want to sell, each at their own price. That list is the <em>order book</em>. The highest price a buyer offers is the <em>best bid</em>, and the lowest price a seller accepts is the <em>best ask</em>.</p>
+          <p>The two sides don’t overlap. If they did, somebody would already have traded. A trade happens when a new order reaches across the gap. Move across the picture to choose the most you would pay.</p>
+          <div class="demo-stage" data-stage data-scene="ob-spread"></div>
+          <div class="demo-controls"></div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">2</span>
+          <h3>Best price first, then first come</h3>
+          <p>An order can match with many others, so there have to be rules for who goes first. Exchanges use <em>price-time priority</em>: the best price wins, and if two prices are the same, whoever arrived first wins. That is why people care so much about being early.</p>
+          <p>This is the example that comes with the code, one share at a time. An order that is only partly filled keeps its place in the queue with whatever is left.</p>
+          <div class="demo-stage" data-scene="ob-priority"></div>
+          <div class="demo-controls"></div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">3</span>
+          <h3>Finding the best price without looking</h3>
+          <p>Every single order starts with the same question: what is the best price right now? Searching all the prices each time would be slow. Keeping them fully sorted is more work than needed, because only the first one matters.</p>
+          <p>A <em>heap</em> is the compromise. It follows one loose rule, that no price is lower than the one above it, and that is enough to keep the best price on top. Adding or removing a price takes a few swaps up or down the tree: about <em>10 for a thousand prices, 20 for a million</em>.</p>
+          <div class="demo-stage" data-scene="ob-heap"></div>
+          <div class="demo-controls"></div>
+          <p class="how-note small muted">Python’s heap only keeps the smallest number on top. Buyers need the largest, so their prices are stored as negative numbers.</p>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">4</span>
+          <h3>Cancelling without searching</h3>
+          <p>On real exchanges most orders are cancelled before they ever trade, so cancelling has to be quick. The trouble is that a cancelled order can be anywhere in the queue, and pulling something out of the middle means everyone behind it has to shuffle up.</p>
+          <p>So the book doesn’t pull it out. A dictionary points straight to the order, the order is marked as cancelled, and that is all. It is thrown away later, when it reaches the front. This is called <em>lazy deletion</em>, and it takes one step however long the queue is.</p>
+          <div class="demo-stage" data-scene="ob-cancel"></div>
+          <div class="demo-controls"></div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">5</span>
+          <h3>The trap: a price with nobody there</h3>
+          <p>Being lazy has a catch, and it was the trickiest part of the project. If <em>every</em> order at a price has been cancelled, that price is still sitting on top of the heap. It looks like the best price, but there is nobody behind it.</p>
+          <p>The fix is to clean the top before trusting it: skip the orders that are marked, and if nothing is left at that price, remove the price too. Each order is thrown away only once, so the cleaning never costs more than adding the orders did.</p>
+          <div class="demo-stage" data-scene="ob-ghost"></div>
+          <div class="demo-controls"></div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">6</span>
+          <h3>How I know it works</h3>
+          <p>A bug in a matching engine doesn’t crash. It quietly gives the trade to the wrong person. So I wrote a second book that is as simple as possible: no heap, no dictionary, it just <em>looks at every order</em> each time. It is slow, but it is easy to see that it is right.</p>
+          <p>Then both books get the same random orders, and their trades have to match exactly. The picture is not a recording. It runs both books in your browser, on 200,000 random messages. Try breaking time priority on purpose, to see that the test really does notice.</p>
+          <div class="demo-stage" data-scene="ob-twins"></div>
+          <div class="demo-controls"></div>
+          <p class="how-note small muted">The page runs JavaScript copies of the two books. The original test is in Python, with 1,000 sequences of 200 messages. In my run that compared 130,105 trades, all identical.</p>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">7</span>
+          <h3>What the structure buys</h3>
+          <p>These are real measurements of the Python code: the time for one message, with more and more orders waiting in the book. Both scales are stretched, so each line up is <em>10 times</em> slower. Move across the picture to read the numbers.</p>
+          <p>The simple book slows down as fast as the book grows, because it looks at everything. The real one barely notices. With 100,000 orders waiting it fills an order about <em>6,800 times</em> faster.</p>
+          <div class="demo-stage" data-scene="ob-speed"></div>
+          <div class="demo-controls"></div>
+          <p class="how-note small muted">Median of 5 runs (3 for brute force) on an Apple A18 Pro. The slow book is there to be obviously right, not to be quick, so this shows how the two grow. It is not a comparison with a real exchange.</p>
+        </div>
+
+        <div class="how-step">
+          <h3>The heart of it in code</h3>
+          <p>This is the real matching loop from <em>orderbook.py</em>, and the clean-up from step 5. The sign is 1 for sell orders and −1 for buy orders, so the same code serves both sides.</p>
+          <pre class="how-code mono small" tabindex="0"><code>def _match(self, order, levels, heap, sign):
+    while order.qty &gt; 0:
+        self._clean_top(levels, heap, sign)
+        if not heap:
+            break
+
+        best = heap[0] * sign
+        # limit orders stop once the price is worse than their limit
+        if order.price is not None:
+            if order.side == "buy" and best &gt; order.price:
+                break
+            if order.side == "sell" and best &lt; order.price:
+                break
+
+        resting = levels[best][0]             # oldest order at the best price
+        fill = min(order.qty, resting.qty)
+        order.qty -= fill
+        resting.qty -= fill
+        ...                                   # write down the trade
+
+        if resting.qty == 0:
+            levels[best].popleft()
+            del self.orders[resting.id]
+
+def _clean_top(self, levels, heap, sign):
+    # get rid of cancelled orders and empty price levels at the top
+    while heap:
+        price = heap[0] * sign
+        level = levels[price]
+        while level and level[0].cancelled:
+            level.popleft()
+        if level:
+            return
+        del levels[price]
+        heapq.heappop(heap)</code></pre>
+        </div>
+
+        <div class="how-step">
+          <h3>What each part costs</h3>
+          <div class="how-scroll" tabindex="0">
+            <table class="how-table small">
+              <thead><tr><th>What happens</th><th>How</th><th>Cost</th></tr></thead>
+              <tbody>
+                <tr><td>Read the best price</td><td>Top of the heap</td><td><b>1 step</b>, after any clean-up</td></tr>
+                <tr><td>Add an order at a price that exists</td><td>Back of that price’s queue</td><td><b>1 step</b></td></tr>
+                <tr><td>Add an order at a new price</td><td>Into the heap</td><td><b>O(log n)</b>, n = number of prices</td></tr>
+                <tr><td>Fill the oldest order</td><td>Front of the queue</td><td><b>1 step</b></td></tr>
+                <tr><td>A price sells out</td><td>Out of the heap</td><td><b>O(log n)</b></td></tr>
+                <tr><td>Cancel</td><td>Dictionary, then a mark</td><td><b>1 step</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="how-step">
+          <h3>What it leaves out</h3>
+          <ul class="how-list">
+            <li><b>Only two kinds of order.</b> Limit and market orders, plus cancels. No stop orders, and no changing an order once it is in.</li>
+            <li><b>One stock, one thread.</b> A real exchange also has to handle many at once, survive crashes and prove who came first.</li>
+            <li><b>It is Python.</b> A C++ version would be the natural next step, and a fairer thing to time.</li>
+            <li><b>Cancelled orders take up memory</b> until they reach the front of their queue.</li>
+          </ul>
+        </div>
+
+        <div class="demo-foot">
+          <a class="next" href="#/projects/orderbook">← Back to the live book</a>
+          <a class="next" href="#/projects">All projects</a>
+          <a class="next" href="https://github.com/DhruvKhemka1/Limit-Order-Book-ADT-Engine" target="_blank" rel="noopener">Source on GitHub ↗</a>
         </div>
       </div>
     </section>
@@ -184,7 +337,7 @@
         <article class="card project project-detail">
         <div class="project-head">
           <span class="mono small muted">P/02</span>
-          <a class="ext" href="https://github.com/DhruvKhemka1" target="_blank" rel="noopener" aria-label="Distribution Sort on GitHub">GitHub ↗</a>
+          <a class="ext" href="https://github.com/DhruvKhemka1/Linear-Time-Sort" target="_blank" rel="noopener" aria-label="Distribution Sort on GitHub">GitHub ↗</a>
         </div>
         <h3>Expected Linear-Time Distribution Sort</h3>
         <p>A sort that works out where each value belongs instead of comparing values with each other. The new C++ version does it in two small steps that fit in the CPU’s fast memory.</p>
@@ -200,7 +353,7 @@
         <div class="demo-foot">
           <a class="next" href="#/projects/sort/how">How it works →</a>
           <a class="next" href="#/projects">← All projects</a>
-          <a class="next" href="https://github.com/DhruvKhemka1" target="_blank" rel="noopener">Source on GitHub ↗</a>
+          <a class="next" href="https://github.com/DhruvKhemka1/Linear-Time-Sort" target="_blank" rel="noopener">Python version on GitHub ↗</a>
         </div>
       </div>
     </section>
@@ -421,7 +574,7 @@ def insertion_sort(values):
         <div class="demo-foot">
           <a class="next" href="#/projects/sort">← Back to the race</a>
           <a class="next" href="#/projects">All projects</a>
-          <a class="next" href="https://github.com/DhruvKhemka1" target="_blank" rel="noopener">Source on GitHub ↗</a>
+          <a class="next" href="https://github.com/DhruvKhemka1/Linear-Time-Sort" target="_blank" rel="noopener">Python version on GitHub ↗</a>
         </div>
       </div>
     </section>
@@ -438,24 +591,261 @@ def insertion_sort(values):
         <article class="card project project-detail">
         <div class="project-head">
           <span class="mono small muted">P/03</span>
-          <a class="ext" href="https://github.com/DhruvKhemka1" target="_blank" rel="noopener" aria-label="Stock Analyzer on GitHub">GitHub ↗</a>
+          <a class="ext" href="https://github.com/DhruvKhemka1/Moving-Average-Stock-Analyzer" target="_blank" rel="noopener" aria-label="Stock Analyzer on GitHub">GitHub ↗</a>
         </div>
         <h3>Moving-Average Crossover Stock Analyzer</h3>
         <p>A CLI that pulls daily prices for any ticker from Yahoo Finance, computes short- and long-window SMAs, and charts every golden and death cross.</p>
-        <div class="spark" aria-hidden="true">
-          <svg viewBox="0 0 300 70" preserveAspectRatio="none">
-            <path class="price" d="M0,50 L15,46 L30,52 L45,40 L60,44 L75,30 L90,34 L105,22 L120,28 L135,18 L150,24 L165,32 L180,28 L195,42 L210,38 L225,50 L240,44 L255,36 L270,30 L285,22 L300,18" />
-            <path class="sma" d="M0,49 C40,46 70,38 110,28 S170,26 200,38 S260,42 300,24" />
-            <circle cx="96" cy="31" r="3.5" class="cross up" />
-            <circle cx="196" cy="38" r="3.5" class="cross down" />
-          </svg>
+        <div class="metrics">
+          <div><span class="stat" data-count>33</span><span class="mono small muted">signals with 5 / 20 days</span></div>
+          <div><span class="stat" data-count>17</span><span class="mono small muted">with 20 / 50 days</span></div>
+          <div><span class="stat" data-count>3</span><span class="mono small muted">with 50 / 200 days</span></div>
         </div>
-        <p class="small muted">Crossovers detected by differencing a short-above-long indicator series; unit tested on synthetic price data.</p>
+        <p class="small muted">All from the same stock: Apple, January 2022 to December 2024, 752 trading days. The windows you pick matter more than anything else. Made for learning, not financial advice.</p>
         <div class="tags"><span>Python</span><span>pandas</span><span>yfinance</span><span>Matplotlib</span></div>
+        <a class="run-demo" href="#/projects/crossover/how">See how it works →</a>
       </article>
         <div class="demo-foot">
+          <a class="next" href="#/projects/crossover/how">How it works →</a>
           <a class="next" href="#/projects">← All projects</a>
-          <a class="next" href="https://github.com/DhruvKhemka1" target="_blank" rel="noopener">Source on GitHub ↗</a>
+          <a class="next" href="https://github.com/DhruvKhemka1/Moving-Average-Stock-Analyzer" target="_blank" rel="noopener">Source on GitHub ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- EXPLAINER: how the crossover analyzer works -->
+    <section class="page demo" data-page="projects/crossover/how" data-title="How It Works" hidden>
+      <div class="title-slot" aria-hidden="true"></div>
+      <h2 class="sr-only">How the moving-average crossover analyzer works</h2>
+      <div class="page-body">
+        <p class="demo-intro">Is a stock heading up, or is it just a good week? One of the oldest ways to answer is to compare <em>what it did lately</em> with <em>what it did over a longer time</em>, and to look for the day the two swap places.</p>
+        <p class="demo-intro">It is a simple idea with a real weakness, and this page shows both.</p>
+        <nav class="how-nav mono small" aria-label="On this page"></nav>
+
+        <div class="how-step">
+          <span class="how-num mono small">1</span>
+          <h3>Smoothing out the noise</h3>
+          <p>Stock prices jump around from day to day, and most of it means nothing. A <em>moving average</em> smooths that out. Take the last 20 closing prices, average them, and write the result down. The next day, do it again.</p>
+          <p>A longer window gives a smoother line, but a slower one. Move across the picture to slide the window yourself.</p>
+          <div class="demo-stage" data-stage data-scene="ma-window"></div>
+          <div class="demo-controls"></div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">2</span>
+          <h3>Two memories, one short and one long</h3>
+          <p>An average remembers exactly as many days as its window, and no more. Here the price does the simplest thing possible: it jumps once. The short average needs 20 days to fully believe it, and the long one needs 50.</p>
+          <p>That difference is the whole trick. When the short average pulls away from the long one, <em>recent days are different from the longer past</em>.</p>
+          <div class="demo-stage" data-scene="ma-lag"></div>
+          <div class="demo-controls"></div>
+          <p class="how-note small muted">A made-up price, to show the effect on its own.</p>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">3</span>
+          <h3>Turning two lines into signals</h3>
+          <p>You can see two lines cross, but a program needs a rule. The code makes a column that is <em>1 when the short average is above the long one, and 0 when it isn’t</em>. Then it subtracts each day from the next.</p>
+          <p>Almost every day that gives 0, because nothing changed. On the day the lines cross up it gives +1, a <em>golden cross</em>. On the day they cross down it gives −1, a <em>death cross</em>. Three years of prices become a short list of dates.</p>
+          <div class="demo-stage" data-scene="ma-flag"></div>
+          <div class="demo-controls"></div>
+          <p class="how-note small muted">Made-up prices, new ones each time. The first days are ignored, because the long average doesn’t exist yet.</p>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">4</span>
+          <h3>How many signals do you want?</h3>
+          <p>These are real results, from running the tool on Apple’s share price from the start of 2022 to the end of 2024: 752 trading days. The only thing that changes is the two windows.</p>
+          <p>Short windows react quickly, but they also react to nothing. When a price drifts sideways the averages keep tripping over each other. Tesla in October 2023, with 10 and 30 days, gave <em>three signals in about two weeks</em>: down, up, and down again.</p>
+          <div class="demo-stage" data-scene="ma-count"></div>
+          <div class="demo-controls"></div>
+          <p class="how-note small muted">Prices from Yahoo Finance, adjusted for splits and dividends.</p>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">5</span>
+          <h3>Always a little late</h3>
+          <p>An average is made of the past, so it can only notice a turn after it has happened. Here a price falls, hits the bottom and recovers. Watch how long the golden cross takes to arrive.</p>
+          <p>Shorter windows get there sooner, but step 4 is the price you pay for that. There is no setting that is both quick and calm. It is a <em>trade-off</em>, and the tool lets you choose where to stand.</p>
+          <div class="demo-stage" data-scene="ma-late"></div>
+          <div class="demo-controls"></div>
+          <p class="how-note small muted">A made-up price. The days and the percentage are worked out live from the picture.</p>
+        </div>
+
+        <div class="how-step">
+          <h3>The whole idea in code</h3>
+          <p>pandas does the heavy lifting. This is the real method from <em>analyzer.py</em>:</p>
+          <pre class="how-code mono small" tabindex="0"><code>def find_crossovers(self):
+    if "SMA_short" not in self.data:
+        self.compute_averages()
+
+    short = self.data["SMA_short"]        # Close.rolling(short_window).mean()
+    long = self.data["SMA_long"]          # Close.rolling(long_window).mean()
+
+    # 1 if short avg is above long avg, 0 if not.
+    # diff() then gives +1 on the day it crosses up and -1 when it crosses down
+    above = (short &gt; long).astype(int)
+    change = above.diff()
+
+    # ignore the first few days where the long average doesn't exist yet
+    change[long.isna() | long.shift(1).isna()] = 0
+
+    self.data["Signal"] = change.fillna(0).astype(int)
+    return self.data[self.data["Signal"] != 0]</code></pre>
+        </div>
+
+        <div class="how-step">
+          <h3>What it does not tell you</h3>
+          <ul class="how-list">
+            <li><b>Whether it makes money.</b> The tool finds crossings. It has never been tested against simply buying and holding, and that would be the first thing to add.</li>
+            <li><b>Anything about the future.</b> A golden cross is a fact about the last 50 days, not a prediction.</li>
+            <li><b>The cost of trading.</b> 33 signals in three years also means 33 sets of fees.</li>
+            <li><b>What to do.</b> This was made for learning. It is not financial advice.</li>
+          </ul>
+        </div>
+
+        <div class="demo-foot">
+          <a class="next" href="#/projects/crossover">← Back to the chart</a>
+          <a class="next" href="#/projects">All projects</a>
+          <a class="next" href="https://github.com/DhruvKhemka1/Moving-Average-Stock-Analyzer" target="_blank" rel="noopener">Source on GitHub ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- DEMO: Unsaid -->
+    <section class="page demo" data-page="projects/unsaid" data-title="Unsaid" data-tint="idea" hidden>
+      <div class="title-slot" aria-hidden="true"></div>
+      <h2 class="sr-only">Unsaid — does your conclusion follow?</h2>
+      <div class="page-body">
+        <p class="badges mono small"><span class="badge">Cool idea</span><span class="badge">AI project</span></p>
+        <p class="demo-intro"><em>Does your conclusion actually follow?</em> Each ball is one way things could be. Reasons switch balls off. If only violet is left, the conclusion has to be true. A white ball is a case where everything you said is true and you are still wrong.</p>
+        <nav class="how-nav" hidden></nav>
+        <div class="demo-controls" data-controls></div>
+        <div class="demo-stage" data-stage data-scene="un-try"></div>
+        <div class="demo-readout" data-readout aria-live="polite"></div>
+        <p class="how-note small muted">Click a reason to doubt it. This page checks five prepared examples by going through every case. The real Unsaid reads your own sentences, typed or spoken.</p>
+        <a class="run-demo" href="https://dhruvkhemka1.github.io/unsaid/" target="_blank" rel="noopener">Try it on your own argument ↗</a>
+        <article class="card project project-detail">
+        <div class="project-head">
+          <span class="mono small muted">P/04 · Cool idea</span>
+          <a class="ext" href="https://github.com/DhruvKhemka1/unsaid" target="_blank" rel="noopener" aria-label="Unsaid on GitHub">GitHub ↗</a>
+        </div>
+        <h3>Unsaid</h3>
+        <p>Write an argument the way you would say it. Unsaid tells you whether the conclusion follows, shows a counterexample if it doesn’t, and names the thing you assumed but never said.</p>
+        <div class="metrics">
+          <div><span class="stat">19 of 21</span><span class="mono small muted">firm answers right</span></div>
+          <div><span class="stat">Lean 4</span><span class="mono small muted">proof of each result</span></div>
+          <div><span class="stat">0</span><span class="mono small muted">things to install</span></div>
+        </div>
+        <p class="small muted">Measured on 204 problems from FOLIO, a public set of reasoning problems, that were never looked at while writing the rules. For the other 183 it says “doesn’t follow from what I could read”, either because that is right or because it misread a sentence.</p>
+        <p class="small muted"><b>Why it is marked as an AI project:</b> the idea is mine, and I built it together with Claude, an AI model. The checking itself uses no AI. It is exact logic, so it can’t make things up.</p>
+        <div class="tags"><span>Python</span><span>SAT solver</span><span>Lean 4</span><span>Pyodide</span><span>Built with AI</span></div>
+        <a class="run-demo" href="#/projects/unsaid/how">See how it works →</a>
+      </article>
+        <div class="demo-foot">
+          <a class="next" href="#/projects/unsaid/how">How it works →</a>
+          <a class="next" href="#/projects">← All projects</a>
+          <a class="next" href="https://github.com/DhruvKhemka1/unsaid" target="_blank" rel="noopener">Source on GitHub ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- EXPLAINER: how Unsaid works (nested under Unsaid) -->
+    <section class="page demo" data-page="projects/unsaid/how" data-title="How It Works" data-tint="idea" hidden>
+      <div class="title-slot" aria-hidden="true"></div>
+      <h2 class="sr-only">How Unsaid works</h2>
+      <div class="page-body">
+        <p class="demo-intro">You can be right about every fact and still be wrong about what they mean. <em>“If it rained, the grass is wet. The grass is wet. So it rained.”</em> It sounds fine. It isn’t.</p>
+        <p class="demo-intro">Here is how a program can catch that, without knowing anything about rain.</p>
+        <nav class="how-nav mono small" aria-label="On this page"></nav>
+
+        <div class="how-step">
+          <span class="how-num mono small">1</span>
+          <h3>Every way things could be</h3>
+          <p>Take a statement like “it rained”. It is either true or false, so there are two ways the world could be. Add a second statement, and each of those splits in two again.</p>
+          <p>Logic starts by taking all of these cases seriously, including the ones you didn’t think of. That is where wrong conclusions hide.</p>
+          <div class="demo-stage" data-stage data-scene="un-worlds"></div>
+          <div class="demo-controls"></div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">2</span>
+          <h3>Reasons switch cases off</h3>
+          <p>“If it rained, the grass is wet” rules out exactly one case: rain and dry grass. Everything else is still possible. Each reason you give removes some cases, and never adds any.</p>
+          <p>Now look at what is left. If your conclusion is true in <em>all</em> of them, it follows, and nobody who accepts your reasons can deny it. If it is false in even <em>one</em>, that one is a counterexample.</p>
+          <div class="demo-stage" data-scene="un-strike"></div>
+          <div class="demo-controls"></div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">3</span>
+          <h3>Finding what was left unsaid</h3>
+          <p>Most real arguments have a gap, and usually it isn’t a mistake. It is something so obvious to you that you didn’t say it. Unsaid tries out possible missing pieces and looks for the smallest one that closes the gap.</p>
+          <p>A missing piece has to pass three tests. It must make the conclusion follow. It must <em>fit</em> with what you already said. And it can’t be cheating: “it rained, because it rained” would always work, and explains nothing.</p>
+          <div class="demo-stage" data-scene="un-missing"></div>
+          <div class="demo-controls"></div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">4</span>
+          <h3>Not checking every case</h3>
+          <p>Going through every case is fine for two statements and hopeless for thirty. So the checker works like someone solving a sudoku. It pretends the conclusion is false, and then follows <em>what is forced</em>.</p>
+          <p>If that runs into a contradiction, no counterexample exists, and that is a proof. If nothing is forced any more, it makes a guess, and comes back if the guess fails. This is a small version of a <em>SAT solver</em>, a kind of program that is also used to check computer chips.</p>
+          <div class="demo-stage" data-scene="un-solver"></div>
+          <div class="demo-controls"></div>
+        </div>
+
+        <div class="how-step">
+          <span class="how-num mono small">5</span>
+          <h3>How far to trust it</h3>
+          <p>The checking is exact. <em>Reading English</em> is the hard part, and it is done with hand-written rules, so I measured it on problems written by experts.</p>
+          <p>It is careful rather than clever. It rarely commits, and when it does it is right about 9 times in 10. That is why the real page always shows you how it read your sentences, and lets you correct it.</p>
+          <div class="demo-stage" data-scene="un-score"></div>
+          <div class="demo-controls"></div>
+          <p class="how-note small muted">FOLIO, 204 problems held back until the end. Over all three possible answers it scores 0.42, where always saying “doesn’t follow” would score about 0.33.</p>
+        </div>
+
+        <div class="how-step">
+          <h3>What happens to your sentence</h3>
+          <ul class="how-list">
+            <li><b>Read.</b> Rules split the text into reasons and a conclusion, and turn each one into logic. “Only if”, “unless” and “no” each need their own care.</li>
+            <li><b>Ground.</b> “Every student” is applied to each person you mention, like Omar.</li>
+            <li><b>Decide.</b> The solver from step 4 looks for a counterexample.</li>
+            <li><b>Explain.</b> The proof is cut down to the reasons it really needs, and written out in words.</li>
+            <li><b>Verify.</b> The result is also written in Lean 4, a proof checker, so the answer doesn’t depend on trusting my code.</li>
+          </ul>
+        </div>
+
+        <div class="how-step">
+          <h3>Where AI comes in</h3>
+          <div class="how-scroll" tabindex="0">
+            <table class="how-table small">
+              <thead><tr><th>Part</th><th>AI or not</th></tr></thead>
+              <tbody>
+                <tr><td>The idea: name what was assumed but never said</td><td><b>Mine</b></td></tr>
+                <tr><td>Writing the program</td><td><b>Together with Claude</b>, an AI model. The commits say so.</td></tr>
+                <tr><td>Reading your sentences on the website</td><td><b>No AI.</b> Hand-written rules, running in your browser</td></tr>
+                <tr><td>Reading messy conversations</td><td><b>Optional.</b> The command-line version can ask Claude to do the reading</td></tr>
+                <tr><td>Deciding whether it follows</td><td><b>Never AI.</b> Always the exact checker</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="how-step">
+          <h3>What it can’t do yet</h3>
+          <ul class="how-list">
+            <li><b>Time.</b> “Used to”, “before” and “by then” are beyond it.</li>
+            <li><b>Most relations between two people,</b> like “Ann knows someone who…”.</li>
+            <li><b>“Most” and “probably”.</b> It only deals in true and false.</li>
+            <li><b>Different words for the same thing.</b> It doesn’t know that “wrote” and “published” can mean the same.</li>
+            <li><b>Whether your reasons are true.</b> It only checks what follows from them.</li>
+          </ul>
+        </div>
+
+        <div class="demo-foot">
+          <a class="next" href="#/projects/unsaid">← Back to the balls</a>
+          <a class="next" href="#/projects">All projects</a>
+          <a class="next" href="https://dhruvkhemka1.github.io/unsaid/" target="_blank" rel="noopener">Open Unsaid ↗</a>
+          <a class="next" href="https://github.com/DhruvKhemka1/unsaid" target="_blank" rel="noopener">Source on GitHub ↗</a>
         </div>
       </div>
     </section>
@@ -511,13 +901,14 @@ def insertion_sort(values):
     </footer>
   </main>
 
-  <script src="demos.js?v=20261222e"></script>
-  <script src="sort-demos.js?v=20261222e"></script>
+  <script src="demos.js?v=20261222k"></script>
+  <script src="sort-demos.js?v=20261222k"></script>
+  <script src="project-demos.js?v=20261222k"></script>
   <script>
     // Million-grain WebGL engine by default; the original engine if WebGL2 is missing (or with ?cpu in the address)
     (function () {
       var s = document.createElement("script");
-      s.src = /[?&]cpu\b/.test(location.search) ? "main.js?v=20261222e" : "main-gl.js?v=20261222e";
+      s.src = /[?&]cpu\b/.test(location.search) ? "main.js?v=20261222k" : "main-gl.js?v=20261222k";
       document.body.appendChild(s);
     })();
   </script>

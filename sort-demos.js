@@ -360,7 +360,7 @@
   const makeKit = (api, box, controls) => {
     const kit = {
       box, controls, x: 0, y: 0, w: 1, h: 1, D: 1, n: 0, ids: null, u: null, v: null, g: null,
-      put(j, x, y, b) { api.set(kit.ids[j], kit.x + x, kit.y + y, b); },
+      put(j, x, y, b, tint) { api.set(kit.ids[j], kit.x + x, kit.y + y, b, tint); },
       blast(x, y, p) { api.blast(kit.x + x, kit.y + y, p); },
       label(cls = "") { const d = el("div", `how-lab mono small ${cls}`); box.appendChild(d); return d; },
       line() { const d = el("div", "how-line"); box.appendChild(d); return d; },
@@ -383,9 +383,9 @@
       },
       // Fills the bar (x, width, base, height) with grain j.
       bar(j, x, w, base, h, b) { kit.put(j, x + kit.u[j] * w, base - kit.v[j] * h, b * (0.62 + 0.38 * kit.v[j])); },
-      disc(j, x, y, r, b) {
+      disc(j, x, y, r, b, tint) {
         const a = kit.u[j] * 6.2832, q = Math.sqrt(kit.v[j]) * r;
-        kit.put(j, x + Math.cos(a) * q, y + Math.sin(a) * q, b);
+        kit.put(j, x + Math.cos(a) * q, y + Math.sin(a) * q, b, tint);
       },
       // Runs f on each grain that belongs to item `id` of `count`.
       each(id, count, f) { for (let j = id; j < kit.n; j += count) f(j); },
@@ -1129,8 +1129,9 @@
     return {
       layout() {
         const D = api.dpr, count = api.idx.length, home = offset(ui.stage);
-        half = [0, 1].map((k) => {
-          const ids = Int32Array.from({ length: (count - k + 1) >> 1 }, (_, i) => api.idx[i * 2 + k]);
+        const parts = Math.min(2, scenes.length);            // a page with one scene gives it all the dust
+        half = range(parts).map((k) => {
+          const ids = Int32Array.from({ length: Math.floor((count - k + parts - 1) / parts) }, (_, i) => api.idx[i * parts + k]);
           return { ids, u: Float32Array.from(ids, R), v: Float32Array.from(ids, R), g: Float32Array.from(ids, gauss) };
         });
         scenes.forEach((s, k) => {
@@ -1164,6 +1165,9 @@
       destroy() { scenes.forEach((s) => { s.kit.box.innerHTML = ""; s.kit.controls.innerHTML = ""; }); nav.innerHTML = ""; },
     };
   };
+
+  // project-demos.js adds its scenes here, and reuses the explainer page and the helpers.
+  window.DUST = { SCENES, how, el, range, shuffled, clamp, gauss, pretty, still };
 
   window.DEMOS = window.DEMOS || {};
   window.DEMOS["projects/sort"] = racepage;

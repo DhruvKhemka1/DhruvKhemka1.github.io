@@ -147,11 +147,12 @@
   };
 
   const subNodes = [
-    { p: [-0.78, -0.3, 0.12], r: 0.2 }, { p: [0.8, -0.22, -0.18], r: 0.2 }, { p: [0.02, 0.72, 0.2], r: 0.2 },
-    { p: [0, 0.02, 0], r: 0.075 }, { p: [0.12, -0.3, -0.75], r: 0.06 }, { p: [-0.25, 0.1, 0.8], r: 0.065 },
+    { p: [-0.76, -0.34, 0.4], r: 0.19 }, { p: [0.78, -0.26, 0.32], r: 0.19 }, { p: [0.02, 0.76, 0.12], r: 0.19 },
+    { p: [0, 0.02, 0], r: 0.075 }, { p: [0.06, -0.66, -0.1], r: 0.06 }, { p: [-0.25, 0.1, 0.8], r: 0.065 },
     { p: [0.55, 0.55, -0.45], r: 0.055 }, { p: [-0.6, 0.5, -0.35], r: 0.06 },
+    { p: [0.04, -0.12, -0.86], r: 0.19 },            // Unsaid
   ];
-  const subEdges = [[0, 1], [1, 2], [2, 0], [3, 0], [3, 1], [3, 2], [4, 0], [4, 1], [5, 0], [5, 2], [6, 1], [6, 2], [7, 0], [7, 2], [4, 3], [5, 3]];
+  const subEdges = [[0, 1], [1, 2], [2, 0], [3, 0], [3, 1], [3, 2], [4, 0], [4, 1], [5, 0], [5, 2], [6, 1], [6, 2], [7, 0], [7, 2], [4, 3], [5, 3], [8, 4], [8, 6], [8, 7], [8, 3]];
   const GRAPHS = {
     "": makeGraph({
       id: "", parent: null, nodes, edges, pageNodes: PAGE_NODES, pages: PAGES, P, nodeOf,
@@ -159,14 +160,15 @@
       hint: "Scroll into a node · drag to spin",
     }),
     projects: makeGraph({
-      id: "projects", parent: "", nodes: subNodes, edges: subEdges, pageNodes: [0, 1, 2],
+      id: "projects", parent: "", nodes: subNodes, edges: subEdges, pageNodes: [0, 1, 2, 8], tint: 8,
       pages: [
         { id: "projects/orderbook", title: "Order Book" },
         { id: "projects/sort", title: "Sort Race" },
         { id: "projects/crossover", title: "Crossover" },
+        { id: "projects/unsaid", title: "Unsaid", tag: "Cool idea · AI project" },
       ],
-      ...buildGraphDust(subNodes, subEdges, [0, 1, 2]),
-      heading: "Projects", tagline: "Three builds. Scroll into one to run it live.",
+      ...buildGraphDust(subNodes, subEdges, [0, 1, 2, 8]),
+      heading: "Projects", tagline: "Three builds and one cool idea. Scroll into one to run it live.",
       hint: "Scroll into a project · scroll out to go back",
     }),
   };
@@ -176,6 +178,7 @@
   const cur = new Float32Array(N * 2), start = new Float32Array(N * 2);
   const curB = new Float32Array(N), startB = new Float32Array(N);
   const tgt = new Float32Array(N * 2), tgtB = new Float32Array(N);
+  const tgtC = new Float32Array(N);              // share of the second colour, on pages
   const S3 = new Float32Array(N * 3);            // page sculpture coordinates
   const kind = new Uint8Array(N);                // 0 title word · 1 sculpture · 2 ambient
   const offX = new Float32Array(N), offY = new Float32Array(N); // physics offset
@@ -244,7 +247,7 @@
   const canvas = document.getElementById("dust");
   const ctx = canvas.getContext("2d");
   const stage = document.getElementById("stage");
-  let W = 1, H = 1, dpr = 1, acc, img, buf;
+  let W = 1, H = 1, dpr = 1, acc, tacc, img, buf;
   let stageBox = { x: 0, y: 0, w: 0, h: 0 };
   let step = finePointer ? 1 : 2; // draw every Nth particle on weaker devices
 
@@ -263,6 +266,7 @@
     H = Math.max(1, Math.round(vh * dpr));
     canvas.width = W; canvas.height = H;
     acc = new Float32Array(W * H);
+    tacc = new Float32Array(W * H);               // the part of acc that is in the second colour
     img = ctx.createImageData(W, H);
     buf = new Uint32Array(img.data.buffer);
     measureStage();
@@ -312,10 +316,10 @@
   // What a demo is allowed to do with its particles (see demos.js)
   const demoApi = {
     idx: new Int32Array(0), box: { x: 0, y: 0, w: 1, h: 1 }, dpr: 1, snap: true, busy: true, scroll: 0,
-    set(i, x, y, b) {
+    set(i, x, y, b, tint = 0) {
       const nx = this.box.x + x, ny = this.box.y + y, j = i * 2;
       if (!this.snap) { offX[i] += tgt[j] - nx; offY[i] += tgt[j + 1] - ny; } // stay put, then spring over
-      tgt[j] = nx; tgt[j + 1] = ny; tgtB[i] = b;
+      tgt[j] = nx; tgt[j + 1] = ny; tgtB[i] = b; tgtC[i] = tint;
     },
     nudge(i, dx, dy) { if (!this.snap) { offX[i] += dx; offY[i] += dy; } },
     kick(i, vx, vy) { if (!this.snap) { velX[i] += vx; velY2[i] += vy; } },
@@ -334,6 +338,7 @@
     const demoList = [];
     const density = (pWord * N) / Math.max(1, M);
     const wordGain = Math.min(2.6, Math.max(0.5, 0.5 / (density * 0.55)));
+    tgtC.fill(0);
     for (let i = 0; i < N; i++) {
       const u = Math.random();
       if (M && u < pWord) {
@@ -341,6 +346,7 @@
         tgt[i * 2] = ox + wordPts[k] + (Math.random() - 0.5) * 1.4 * dpr;
         tgt[i * 2 + 1] = oy + wordPts[k + 1] + (Math.random() - 0.5) * 1.4 * dpr;
         tgtB[i] = (0.55 + Math.random() * 0.9) * wordGain;
+        if (activePage.dataset.tint) tgtC[i] = 1;
         kind[i] = 0;
       } else if (shape && u < 0.93) {
         const p = shape();
@@ -479,9 +485,9 @@
     labelHover = -1;
     labels = G.pages.map((pg, pi) => {
       const a = document.createElement("a");
-      a.className = "node-label";
+      a.className = pg.tag ? "node-label idea" : "node-label";
       a.href = "#/" + pg.id;
-      a.innerHTML = `<span>0${pi + 1}</span>${pg.title}`;
+      a.innerHTML = `<span>0${pi + 1}</span>${pg.title}${pg.tag ? `<small>${pg.tag}</small>` : ""}`;
       a.addEventListener("pointerenter", () => (labelHover = pi));
       a.addEventListener("pointerleave", () => (labelHover = -1));
       a.addEventListener("focus", () => (labelHover = pi));
@@ -666,7 +672,7 @@
         const depth = Math.min(1, Math.max(0, (0.7 - s.z) / 1.4));
         el.style.transform = `translate(${left.toFixed(1)}px, ${(ly - 13).toFixed(1)}px)`;
         const zFade = (focus === pi ? 1 : 1 - zIn) * Math.min(1, Math.max(0, 1 + zl));
-        el.style.opacity = labelsShow && el.isConnected ? ((0.3 + 0.7 * depth) * zFade).toFixed(2) : "0";
+        el.style.opacity = labelsShow && el.isConnected ? ((G.pages[pi].tag ? 0.65 + 0.35 * depth : 0.3 + 0.7 * depth) * zFade).toFixed(2) : "0";
         el.style.zIndex = String(Math.round(depth * 10));
         el.classList.toggle("hot", hovered === pi);
       });
@@ -728,6 +734,7 @@
     }
 
     acc.fill(0);
+    tacc.fill(0);
     const mR = Math.min(W, H) * 0.11, mR2 = mR * mR;
     const mActive = mouse.active && !reduceMotion;
     const comp = step === 1 ? 0.55 : step === 2 ? 0.9 : 1.2;
@@ -839,10 +846,15 @@
       const px = x | 0, py = y | 0;
       if (px < 0 || py < 0 || px >= W - 1 || py >= H - 1) continue;
       if (glow > 1) glow = 1;
-      const a = b * comp * (1 + glow * 0.9);
+      const c = inHome ? (G.tint === nodeOf[i] ? 1 : 0) : tgtC[i];       // violet looks darker than ink, so it gets more light
+      const a = b * comp * (1 + glow * 0.9) * (1 + 0.36 * c);
       const k = py * W + px;
       acc[k] += a;
       if (dotSize === 2) { acc[k + 1] += a * 0.5; acc[k + W] += a * 0.5; }
+      if (c > 0) {
+        tacc[k] += a * c;
+        if (dotSize === 2) { tacc[k + 1] += a * c * 0.5; tacc[k + W] += a * c * 0.5; }
+      }
     }
 
     // ----- data pulses running along edges (home only) -----
@@ -875,10 +887,12 @@
       }
     }
 
-    // ----- write pixels: one ink colour, brightness only -----
+    // ----- write pixels: ink, or violet rgb(179,128,255) where the dust is tinted -----
     for (let i = 0; i < acc.length; i++) {
       const v = acc[i];
-      buf[i] = v > 0 ? (((v * 255 > 255 ? 255 : v * 255) << 24) | INK) >>> 0 : 0;
+      if (v <= 0) { buf[i] = 0; continue; }
+      const alpha = (v * 255 > 255 ? 255 : v * 255) << 24, c = tacc[i] / v;
+      buf[i] = (c > 0 ? alpha | ((230 + 25 * c) << 16) | ((235 - 107 * c) << 8) | (236 - 57 * c) : alpha | INK) >>> 0;
     }
     ctx.putImageData(img, 0, 0);
     requestAnimationFrame(frame);

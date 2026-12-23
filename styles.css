@@ -5,6 +5,7 @@
   --muted: #9b9a95;
   --line: rgba(236, 235, 230, 0.12);
   --accent: #ff7a3d;
+  --idea: #b48cff;      /* Unsaid: the one that is an idea rather than a build */
   --up: #6fdc8c;
   --down: #ff6b6b;
   --sans: "Inter", system-ui, -apple-system, sans-serif;
@@ -589,4 +590,35 @@ body.mode-page .progress { opacity: 1; }
 @media (max-width: 640px) {
   .how-step { margin-top: 64px; }
   .how-lab { font-size: 0.7rem; }
+}
+
+/* ---------- Unsaid: its own color, wherever it appears ---------- */
+.page[data-tint] { --accent: var(--idea); }
+.node-label.idea { color: var(--idea); }
+.node-label.idea span { color: inherit; }
+.node-label small { background: var(--bg); position: absolute; left: 36px; top: calc(100% - 1px); padding: 1px 7px; font-size: 0.62rem; letter-spacing: 0.04em; border: 1px solid currentColor; border-radius: 999px; }
+.hero-nav a.idea { color: var(--idea); }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.badge { padding: 4px 12px; color: var(--idea); border: 1px solid var(--idea); border-radius: 999px; }
+.demo-controls + .demo-stage { margin-top: 16px; }
+.how-lab.world { font-size: 0.7rem; line-height: 15px; text-align: center; transition: opacity 0.3s; }
+.how-lab.world.out { opacity: 0.35; text-decoration: line-through; }
+.how-lab.up, .how-lab .up { color: var(--up); }
+.how-lab.down, .how-lab .down { color: var(--down); }
+.un-lines { display: grid; gap: 8px; justify-items: start; }
+.un-line { padding: 8px 14px; font: inherit; text-align: left; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.un-line[aria-pressed="true"] { color: var(--ink); border-color: rgba(236, 235, 230, 0.35); }
+.un-line.unsaid { color: var(--idea); border: 1px dashed var(--idea); }
+.un-line.unsaid[aria-pressed="true"] { border-style: solid; }
+.un-line:hover { background: rgba(236, 235, 230, 0.05); }
+.demo-readout .un-goal { margin: 4px 0 0; padding-left: 15px; color: var(--ink); font-weight: 600; }
+.demo-readout .un-verdict { margin-top: 16px; color: var(--ink); font-size: 1rem; font-weight: 600; }
+.un-verdict.yes { color: var(--idea); }
+.un-verdict span { color: #cfcec9; font-weight: 400; }
+.page[data-page="projects/unsaid"] .demo-readout { font-size: 1rem; }
+.page[data-page="projects/unsaid"] .how-note { margin: 14px 0; }
+.page[data-page="projects/unsaid"] .run-demo { display: inline-block; }
+@media (max-width: 640px) {
+  .how-lab.world { font-size: 0.58rem; letter-spacing: -0.02em; }
+  .node-label small { left: 0; }
 }

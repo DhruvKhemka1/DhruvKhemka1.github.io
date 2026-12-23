@@ -7,7 +7,7 @@
     const fresh = old.cloneNode(false);           // a canvas can't switch from WebGL to 2D, so swap it
     old.replaceWith(fresh);
     const s = document.createElement("script");
-    s.src = "main.js?v=20261222e";
+    s.src = "main.js?v=20261222k";
     document.body.appendChild(s);
   };
 
@@ -32,7 +32,11 @@
   uniform float uScrollT, uScrollF;
   uniform vec4 uSc; uniform vec2 uScRot;               // sculpture anchor x, y, radius · rotation
   uniform vec4 uHover; uniform vec3 uMouse; uniform vec4 uWave[4];
-  out float vB;
+  uniform vec2 uTint;                                  // graph node drawn in the second colour (to, from); -9 = none
+  out float vB, vT;
+
+  // How much of the second colour a grain has. On a page the grain says so itself, in M.y.
+  float tint(vec2 M, float node) { return M.x < 0.5 ? (abs(M.y - node) < 0.5 ? 1.0 : 0.0) : clamp(M.y, 0.0, 1.0); }
 
   vec3 place(vec4 P, vec2 M, vec2 rot, vec4 zm, vec2 zmb, float scroll, bool live) {
     vec2 s; float b = P.w;
@@ -77,6 +81,7 @@
     float sw = arc * aR.y * min(170.0 * uDpr, len * 0.38);
     vec2 s = A.xy + d * e + vec2(-d.y, d.x) / len * sw;
     float b = mix(A.z, B.z, e) * (1.0 + arc * 0.6);
+    vT = mix(tint(aFM, uTint.y), tint(aTM, uTint.x), e);
 
     vec2 md = s - uMouse.xy; float ml = length(md);    // the cursor pushes dust aside
     if (ml < uMouse.z && ml > 0.001) { float k = 1.0 - ml / uMouse.z; s += md / ml * k * k * uMouse.z * 0.5; }
@@ -96,13 +101,13 @@
   }`;
   const FS = `#version 300 es
   precision mediump float;
-  in float vB; out vec4 o;
-  void main() { o = vec4(vec3(0.925, 0.922, 0.902) * vB, vB); }`;
+  in float vB, vT; out vec4 o;
+  void main() { o = vec4(mix(vec3(0.925, 0.922, 0.902), vec3(0.95, 0.68, 1.36), vT) * vB, vB); }`;
   // tiny second program for the pulses that run along graph edges
   const VS2 = `#version 300 es
   precision highp float;
-  layout(location=0) in vec3 aP; uniform vec2 uRes; uniform float uDpr; out float vB;
-  void main() { gl_Position = vec4(aP.x / uRes.x * 2.0 - 1.0, 1.0 - aP.y / uRes.y * 2.0, 0.0, 1.0); gl_PointSize = max(1.0, uDpr); vB = aP.z; }`;
+  layout(location=0) in vec3 aP; uniform vec2 uRes; uniform float uDpr; out float vB, vT;
+  void main() { vT = 0.0; gl_Position = vec4(aP.x / uRes.x * 2.0 - 1.0, 1.0 - aP.y / uRes.y * 2.0, 0.0, 1.0); gl_PointSize = max(1.0, uDpr); vB = aP.z; }`;
 
   let prog, prog2;
   try {
@@ -115,7 +120,7 @@
     return loadCpuEngine();
   }
   const U = {};
-  ["uRes","uDpr","uT","uP","uGainG","uPt","uSmear","uQ","uGeo","uRotT","uRotF","uZoomT","uZoomF","uZmT","uZmF","uScrollT","uScrollF","uSc","uScRot","uHover","uMouse","uWave"]
+  ["uRes","uDpr","uT","uP","uGainG","uPt","uSmear","uQ","uGeo","uRotT","uRotF","uZoomT","uZoomF","uZmT","uZmF","uScrollT","uScrollF","uSc","uScRot","uHover","uMouse","uWave","uTint"]
     .forEach((n) => (U[n] = gl.getUniformLocation(prog, n)));
   const U2 = { uRes: gl.getUniformLocation(prog2, "uRes"), uDpr: gl.getUniformLocation(prog2, "uDpr") };
 
@@ -168,11 +173,12 @@
       if (Math.abs(d - 2) < 0.01 && rand() > 0.2) rootEdges.push([i, k]);
     }
   const subNodes = [
-    { p: [-0.78, -0.3, 0.12], r: 0.2 }, { p: [0.8, -0.22, -0.18], r: 0.2 }, { p: [0.02, 0.72, 0.2], r: 0.2 },
-    { p: [0, 0.02, 0], r: 0.075 }, { p: [0.12, -0.3, -0.75], r: 0.06 }, { p: [-0.25, 0.1, 0.8], r: 0.065 },
+    { p: [-0.76, -0.34, 0.4], r: 0.19 }, { p: [0.78, -0.26, 0.32], r: 0.19 }, { p: [0.02, 0.76, 0.12], r: 0.19 },
+    { p: [0, 0.02, 0], r: 0.075 }, { p: [0.06, -0.66, -0.1], r: 0.06 }, { p: [-0.25, 0.1, 0.8], r: 0.065 },
     { p: [0.55, 0.55, -0.45], r: 0.055 }, { p: [-0.6, 0.5, -0.35], r: 0.06 },
+    { p: [0.04, -0.12, -0.86], r: 0.19 },            // Unsaid
   ];
-  const subEdges = [[0, 1], [1, 2], [2, 0], [3, 0], [3, 1], [3, 2], [4, 0], [4, 1], [5, 0], [5, 2], [6, 1], [6, 2], [7, 0], [7, 2], [4, 3], [5, 3]];
+  const subEdges = [[0, 1], [1, 2], [2, 0], [3, 0], [3, 1], [3, 2], [4, 0], [4, 1], [5, 0], [5, 2], [6, 1], [6, 2], [7, 0], [7, 2], [4, 3], [5, 3], [8, 4], [8, 6], [8, 7], [8, 3]];
 
   // Scatter all N grains over a graph. Each grain picks its structure at random,
   // so any slice of the buffer is an even sample of the whole graph.
@@ -231,14 +237,15 @@
       hint: "Scroll into a node · drag to spin",
     }),
     projects: makeGraph({
-      id: "projects", parent: "", nodes: subNodes, edges: subEdges, pageNodes: [0, 1, 2],
+      id: "projects", parent: "", nodes: subNodes, edges: subEdges, pageNodes: [0, 1, 2, 8], tint: 8,
       pages: [
         { id: "projects/orderbook", title: "Order Book" },
         { id: "projects/sort", title: "Sort Race" },
         { id: "projects/crossover", title: "Crossover" },
+        { id: "projects/unsaid", title: "Unsaid", tag: "Cool idea · AI project" },
       ],
-      L: buildGraphLayout(subNodes, subEdges, [0, 1, 2], 9000),
-      heading: "Projects", tagline: "Three builds. Scroll into one to run it live.",
+      L: buildGraphLayout(subNodes, subEdges, [0, 1, 2, 8], 9000),
+      heading: "Projects", tagline: "Three builds and one cool idea. Scroll into one to run it live.",
       hint: "Scroll into a project · scroll out to go back",
     }),
   };
@@ -370,7 +377,7 @@
 
   /* ---- live demos: a slice of dust simulated here, with springs, and re-uploaded as it moves ---- */
   let activePage = null, demo = null;
-  let dStart = 0, dCount = 0, dT = null, dB = null, dOff = null, dVel = null, dStage = null, dDirty = false, dLive = 0, demoGain = 0.3;
+  let dStart = 0, dCount = 0, dT = null, dB = null, dC = null, dOff = null, dVel = null, dStage = null, dDirty = false, dLive = 0, demoGain = 0.3;
   const docBox = (el) => {
     let x = 0, y = 0;
     for (let e = el; e; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; }
@@ -378,10 +385,10 @@
   };
   const demoApi = {
     idx: new Int32Array(0), box: { x: 0, y: 0, w: 1, h: 1 }, dpr: 1, snap: true, busy: true, scroll: 0,
-    set(i, x, y, b) {
+    set(i, x, y, b, tint = 0) {
       const nx = this.box.x + x, ny = this.box.y + y, j = i * 2;
       if (!this.snap) { dOff[j] += dT[j] - nx; dOff[j + 1] += dT[j + 1] - ny; }   // stay put, then spring over
-      dT[j] = nx; dT[j + 1] = ny; dB[i] = b; dDirty = true;
+      dT[j] = nx; dT[j + 1] = ny; dB[i] = b; dC[i] = tint; dDirty = true;
     },
     nudge(i, dx, dy) { if (!this.snap) { dOff[i * 2] += dx; dOff[i * 2 + 1] += dy; dDirty = true; } },
     kick(i, vx, vy) { if (!this.snap) { dVel[i * 2] += vx; dVel[i * 2 + 1] += vy; dDirty = true; } },
@@ -400,7 +407,7 @@
         dOff[k] = ox; dOff[k + 1] = oy; dVel[k] = vx; dVel[k + 1] = vy;
       }
       const o = j * STRIDE;
-      target[o] = dT[k] + ox; target[o + 1] = dT[k + 1] + oy; target[o + 3] = dB[j] * demoGain;
+      target[o] = dT[k] + ox; target[o + 1] = dT[k + 1] + oy; target[o + 3] = dB[j] * demoGain; target[o + 5] = dC[j];
     }
     dLive = live; dDirty = false;
   };
@@ -425,7 +432,7 @@
     for (let i = 0; i < nW; i++) {
       const o = i * STRIDE, k = ((R() * M) | 0) * 2;
       L[o] = ox + wordPts[k] + R(); L[o + 1] = oy + wordPts[k + 1] + R(); L[o + 2] = 0;
-      L[o + 3] = wordB * (0.5 + R()); L[o + 4] = 1; L[o + 5] = -1;
+      L[o + 3] = wordB * (0.5 + R()); L[o + 4] = 1; L[o + 5] = activePage.dataset.tint ? 1 : -1;
     }
     if (shape) {
       const sb = 0.55 * Math.sqrt(31000 / n2) * (narrow ? 0.6 : 1);
@@ -443,7 +450,7 @@
     ranges = [[0, nW], [nW, n2], [nW + n2, nA]];
     if (demo) {
       dStart = nW; dCount = n2;
-      dT = new Float32Array(n2 * 2); dB = new Float32Array(n2); dOff = new Float32Array(n2 * 2); dVel = new Float32Array(n2 * 2);
+      dT = new Float32Array(n2 * 2); dB = new Float32Array(n2); dC = new Float32Array(n2); dOff = new Float32Array(n2 * 2); dVel = new Float32Array(n2 * 2);
       demoGain = 0.55 * Math.sqrt(57000 / n2) * 0.85;
       demoApi.idx = Int32Array.from({ length: n2 }, (_, i) => i);
       demoApi.box = docBox(activePage.querySelector("[data-stage]"));
@@ -477,10 +484,10 @@
   let mode = "home";
   let tStart = -1e9;
   const DUR = reduceMotion ? 1 : 1900;
-  const cam = { rot: [0.6, -0.25], zoom: [0, 0, 0, 0], zm: [1, 1], scroll: 0 };      // live camera, updated every frame
-  const camF = { rot: [0.6, -0.25], zoom: [0, 0, 0, 0], zm: [1, 1], scroll: 0 };     // camera frozen when the last layout was left
+  const cam = { rot: [0.6, -0.25], zoom: [0, 0, 0, 0], zm: [1, 1], scroll: 0, tint: -9 };      // live camera, updated every frame
+  const camF = { rot: [0.6, -0.25], zoom: [0, 0, 0, 0], zm: [1, 1], scroll: 0, tint: -9 };     // camera frozen when the last layout was left
   const begin = (m, layout) => {
-    camF.rot = cam.rot.slice(); camF.zoom = cam.zoom.slice(); camF.zm = cam.zm.slice(); camF.scroll = cam.scroll;
+    camF.rot = cam.rot.slice(); camF.zoom = cam.zoom.slice(); camF.zm = cam.zm.slice(); camF.scroll = cam.scroll; camF.tint = cam.tint;
     [fromBuf, toBuf] = [toBuf, fromBuf];
     upload(toBuf, layout);
     bindLayouts();
@@ -578,9 +585,9 @@
     labelHover = -1;
     labels = G.pages.map((pg, pi) => {
       const a = document.createElement("a");
-      a.className = "node-label";
+      a.className = pg.tag ? "node-label idea" : "node-label";
       a.href = "#/" + pg.id;
-      a.innerHTML = `<span>0${pi + 1}</span>${pg.title}`;
+      a.innerHTML = `<span>0${pi + 1}</span>${pg.title}${pg.tag ? `<small>${pg.tag}</small>` : ""}`;
       a.addEventListener("pointerenter", () => (labelHover = pi));
       a.addEventListener("pointerleave", () => (labelHover = -1));
       a.addEventListener("focus", () => (labelHover = pi));
@@ -725,7 +732,7 @@
       }
       const settled = elapsed > DUR * 0.7;
       hovered = labelHover >= 0 ? labelHover : (!dragging && mouse.active && settled ? hit(mouse.x, mouse.y) : -1);
-      cam.rot[0] = ry; cam.rot[1] = rx;
+      cam.rot[0] = ry; cam.rot[1] = rx; cam.tint = G.tint ?? -9;
       cam.zoom[0] = fx; cam.zoom[1] = fy; cam.zoom[2] = pvx; cam.zoom[3] = pvy;
       cam.zm[0] = Zm; cam.zm[1] = 1 + 0.3 * Math.max(0, zl);
     } else {
@@ -751,7 +758,7 @@
         const depth = Math.min(1, Math.max(0, (0.7 - s.z) / 1.4));
         el.style.transform = `translate(${left.toFixed(1)}px, ${(ly - 13).toFixed(1)}px)`;
         const zFade = (focus === pi ? 1 : 1 - zIn) * Math.min(1, Math.max(0, 1 + zl));
-        el.style.opacity = labelsShow && el.isConnected ? ((0.3 + 0.7 * depth) * zFade).toFixed(2) : "0";
+        el.style.opacity = labelsShow && el.isConnected ? ((G.pages[pi].tag ? 0.65 + 0.35 * depth : 0.3 + 0.7 * depth) * zFade).toFixed(2) : "0";
         el.style.zIndex = String(Math.round(depth * 10));
         el.classList.toggle("hot", hovered === pi);
       });
@@ -839,6 +846,7 @@
     gl.uniform4f(U.uHover, inHome ? hovNode : -9, hs ? hs.x : 0, hs ? hs.y : 0, inHome ? hovAmt : 0);
     gl.uniform3f(U.uMouse, mouse.active && !reduceMotion ? mouse.x : -1e6, mouse.y, Math.min(W, H) * 0.11);
     gl.uniform4fv(U.uWave, waveU);
+    gl.uniform2f(U.uTint, cam.tint, camF.tint);
     for (const [st, ct] of ranges) if (ct > 0) gl.drawArrays(gl.POINTS, st, Math.max(1, Math.floor(ct * quality)));
 
     // ----- pulses running along the graph's edges -----

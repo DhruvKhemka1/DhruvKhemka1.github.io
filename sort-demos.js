@@ -1,5 +1,6 @@
 /* The Sort Race demo (two-step version) and its explainer page, drawn with the site's dust.
- * Load this right after demos.js. It replaces the "projects/sort" demo and adds
+ * Load this right after demos.js. It replaces the "projects/sort" demo (a race against
+ * std::sort from real timings, or against merge sort as a toy model) and adds
  * "projects/sort/how". It uses the same (api, ui) contract that demos.js describes.
  */
 (() => {
@@ -33,6 +34,111 @@
   const pieceOf = (x, cuts) => { let p = 0; while (p < cuts.length && x >= cuts[p]) p++; return p; };
   // A straight line from the smallest value (bucket 0) to the largest (the last bucket).
   const bucketOf = (x, lo, hi, k) => (hi > lo ? Math.min(k - 1, Math.floor((k * (x - lo)) / (hi - lo))) : 0);
+
+  // The real measurements (Runtime Proof/graphs/runtime.csv), in nanoseconds per value.
+  const MEASURED = {
+    sizes: [1e2, 1e3, 1e4, 1e5, 3e5, 1e6, 2e6, 3e6, 5e6, 7e6, 1e7],
+    last: [56.9, 60.4, 32.3, 25.2, 24.0, 28.6, 30.5, 33.4, 39.6, 41.6, 45.1],
+    std: [10.4, 12.2, 14.3, 13.8, 15.0, 15.7, 16.5, 16.8, 18.1, 18.0, 18.4],
+    now: [13.6, 11.3, 8.2, 5.8, 6.2, 6.5, 7.5, 7.3, 7.7, 8.7, 9.1],
+  };
+  const pretty = (n) => (n >= 1e6 ? `${n / 1e6}M` : n >= 1e3 ? `${n / 1e3}K` : `${n}`);
+  // Who wins at size number i, and by how much: "2.4× faster than std::sort".
+  const versusStd = (i) => {
+    const r = MEASURED.std[i] / MEASURED.now[i];
+    return r >= 1 ? `${r.toFixed(1)}× faster than std::sort` : `std::sort is ${(1 / r).toFixed(1)}× faster`;
+  };
+
+  /* =========================================================
+     STD::SORT RACE — the measured times, replayed in slow motion
+     ========================================================= */
+  const stdrace = (api, ui) => {
+    const SHOW = [1e2, 1e3, 1e4, 1e5, 1e6, 1e7].map((n) => MEASURED.sizes.indexOf(n));
+    const SLOWEST_MS = 4500;                                           // screen time of the slower sort
+    const lanes = [{ name: "Distribution sort", ns: MEASURED.now }, { name: "std::sort", ns: MEASURED.std }];
+    let size = MEASURED.sizes.indexOf(1e6), clock = 0, last = 0, geo = null, us, gs;
+
+    const labels = lanes.map(() => { const d = el("div", "sr-label mono small"); ui.stage.appendChild(d); return d; });
+    const verdict = el("div", "sr-verdict mono"), rule = el("div", "how-line"), note = el("div", "how-lab mono small");
+    ui.stage.append(verdict, rule, note);
+    const btns = SHOW.map((i) => {
+      const b = el("button", "demo-btn ghost", `${pretty(MEASURED.sizes[i])} · ${(MEASURED.std[i] / MEASURED.now[i]).toFixed(1)}×`);
+      b.addEventListener("click", () => { size = i; start(); });
+      return b;
+    });
+    const again = el("button", "demo-btn", "Race again ↻");
+    again.addEventListener("click", () => start());
+    ui.controls.append(el("span", "mono small muted", "List size:"), ...btns, again);
+    ui.readout.innerHTML = `<p class="muted small">Real measurements in slow motion: median of 11 randomly generated distributions on an Apple A18 Pro. Each button shows how many times faster the distribution sort is at that size. Below 1×, <code>std::sort</code> wins.</p>`;
+
+    const total = (l) => (l.ns[size] * MEASURED.sizes[size]) / 1e6;    // milliseconds
+    const time = (ms) => (ms < 0.1 ? `${(ms * 1e3).toFixed(1)} µs` : ms < 10 ? `${ms.toFixed(2)} ms` : `${ms.toFixed(1)} ms`);
+    const slowest = () => Math.max(...lanes.map(total));
+    const part = (l) => Math.min(1, ((clock / SLOWEST_MS) * slowest()) / total(l));
+
+    // Grain j belongs to lane j % 2, and lower grains lie further left. It hangs loosely until its turn comes.
+    const place = (j, done) => {
+      const k = j & 1, g = geo;
+      if (done) api.set(api.idx[j], g.x + us[j] * g.w, g.y[k] + (R() - 0.5) * g.h, k ? 0.45 : 0.95);
+      else api.set(api.idx[j], g.x + us[j] * g.w, g.y[k] + gs[j] * g.h * 0.45, 0.1);
+    };
+    const fill = (l, k, upTo) => { while (l.next < us.length && us[l.next] <= upTo) { place(l.next, true); l.next += 2; } };
+    const update = () => {
+      lanes.forEach((l, k) => {
+        const p = part(l);
+        labels[k].innerHTML = `<b>${l.name}</b><br><span class="${p === 1 ? "up" : ""}">${p === 1 ? "✓ " : ""}${time(p * total(l))}</span>`;
+      });
+      const [a, b] = lanes, first = total(a) <= total(b) ? 0 : 1, ended = part(lanes[first]) === 1;
+      verdict.textContent = ended ? `${pretty(MEASURED.sizes[size])} values: ${versusStd(size)}` : "";
+      rule.style.opacity = note.style.opacity = ended ? 1 : 0;
+      if (!ended) return;
+      // Mark how far the slower sort had come when the faster one finished.
+      const share = total(lanes[first]) / total(lanes[1 - first]), D = api.dpr, x = (geo.x + share * geo.w) / D;
+      const y = geo.y[1 - first] / D, h = geo.h / D;
+      rule.style.height = `${h + 16}px`;
+      rule.style.transform = `translate(${x}px, ${y - h / 2 - 8}px)`;
+      note.textContent = `${Math.round(share * 100)}% done when ${lanes[first].name.replace("Dist", "dist")} finished`;
+      const edge = api.box.w / D - note.offsetWidth - 8;
+      note.style.transform = `translate(${clamp(x - note.offsetWidth / 2, 8, Math.max(8, edge))}px, ${y + h / 2 + 10}px)`;
+    };
+    const redraw = () => {
+      lanes.forEach((l, k) => { l.next = k; });
+      for (let j = 0; j < us.length; j++) place(j, false);
+      lanes.forEach((l, k) => fill(l, k, part(l)));
+      update();
+    };
+    function start() {
+      clock = still ? SLOWEST_MS : 0;
+      btns.forEach((b, k) => b.classList.toggle("on", SHOW[k] === size));
+      if (geo) redraw();
+    }
+    start();
+
+    return {
+      layout() {
+        const D = api.dpr, W = api.box.w, H = api.box.h, count = api.idx.length;
+        us = Float32Array.from({ length: count }, (_, j) => ((j >> 1) + R()) / ((count + 1) >> 1));
+        gs = Float32Array.from({ length: count }, gauss);
+        geo = { x: 16 * D, w: W - 32 * D, h: H * 0.13, y: [H * 0.37, H * 0.75] };
+        labels.forEach((d, k) => { d.style.left = "16px"; d.style.top = `${(geo.y[k] - geo.h / 2) / D - 52}px`; });
+        redraw();
+      },
+      tick(now) {
+        const dt = Math.min(60, now - last || 16);
+        last = now;
+        if (api.busy || !geo || clock >= SLOWEST_MS) return;
+        const before = lanes.map(part);
+        clock = Math.min(SLOWEST_MS, clock + dt);
+        lanes.forEach((l, k) => {
+          const p = part(l);
+          fill(l, k, p);
+          if (p === 1 && before[k] < 1) api.blast(geo.x + geo.w, geo.y[k], 0.3);
+        });
+        update();
+      },
+      destroy() { ui.stage.innerHTML = ""; ui.controls.innerHTML = ""; ui.readout.innerHTML = ""; },
+    };
+  };
 
   /* =========================================================
      SORT RACE — two-step distribution sort vs merge sort
@@ -216,8 +322,33 @@
     };
   };
 
+  // The Sort Race page: choose an opponent, and that race takes over the stage.
+  const racepage = (api, ui) => {
+    const RACES = { "std::sort": stdrace, "Merge sort": sortrace };
+    const against = el("div", "demo-controls"), rest = el("div", "demo-controls");
+    let race = null;
+    const btns = Object.keys(RACES).map((name) => {
+      const b = el("button", "demo-btn ghost", name);
+      b.addEventListener("click", () => { pick(name); race.layout(); });
+      return b;
+    });
+    const pick = (name) => {
+      if (race) race.destroy();
+      btns.forEach((b) => b.classList.toggle("on", b.textContent === name));
+      race = RACES[name](api, { stage: ui.stage, controls: rest, readout: ui.readout });
+    };
+    against.append(el("span", "mono small muted", "Race against:"), ...btns);
+    ui.controls.append(against, rest);
+    pick("std::sort");
+    return {
+      layout() { race.layout(); },
+      tick(now) { race.tick(now); },
+      destroy() { race.destroy(); ui.controls.innerHTML = ""; },
+    };
+  };
+
   /* =========================================================
-     HOW IT WORKS — seven small scenes that share the dust
+     HOW IT WORKS — ten small scenes that share the dust
      =========================================================
      Every scene is (kit) => { layout(), draw(), steps?(), tick?(dt), finish?() }
        layout()  measure; called again when the window changes size
@@ -286,7 +417,69 @@
   };
 
   const SCENES = {
-    /* 1. A value, the CDF, and the place it points to */
+    /* 1. Questions halve the places that are left; a calculation jumps */
+    questions(kit) {
+      // left = places still possible after each calculation: up to 1,024 pieces a split, then one spread
+      const GAMES = {
+        k: { n: 1e3, asks: 10, left: [1] },
+        m: { n: 1e6, asks: 20, left: [2e3, 1] },
+        b: { n: 1e9, asks: 30, left: [1e6, 2e3, 1] },
+      };
+      let game = GAMES.m, rows = [], shown = [], g;
+      const top = kit.label("wrap"), low = kit.label("wrap");
+      kit.choice({ k: "1 thousand", m: "1 million", b: "1 billion" }, "m", (k) => { game = GAMES[k]; measure(); kit.restart(); });
+      const words = (n) => Math.round(n).toLocaleString("en-US");
+      const places = (n) => (n === 1 ? "<b>1</b> place left" : `<b>${words(n)}</b> places left`);
+      const measure = () => {
+        const { w, h, D } = kit, count = game.asks + game.left.length;
+        g = { x0: 16 * D, xw: w - 32 * D, y0: 40 * D, gap: 46 * D };
+        g.rh = (h - g.y0 - g.gap - 14 * D) / count;
+      };
+      const placeRow = (r) => {
+        const row = rows[r], D = kit.D, y = g.y0 + r * g.rh + (r >= game.asks ? g.gap : 0);
+        const wide = Math.max((row.hi - row.lo) * g.xw, 5 * D), mid = g.x0 + ((row.lo + row.hi) / 2) * g.xw;
+        const from = clamp(mid - wide / 2, g.x0, g.x0 + g.xw - wide), b = 0.45 + 0.5 * Math.min(1, wide / (g.xw * 0.2));
+        kit.each(r, rows.length, (j) => {
+          const track = ((j / rows.length) | 0) % 4 === 0, yy = y + (0.14 + 0.72 * kit.v[j]) * g.rh;
+          if (track || !shown[r]) kit.put(j, g.x0 + kit.u[j] * g.xw, yy, track ? 0.24 : 0.08);
+          else kit.put(j, from + kit.u[j] * wide, yy, b);
+        });
+      };
+      const say = (d, html, y) => { d.innerHTML = html; kit.at(d, 14 * kit.D, y); };
+      const above = (html) => say(top, html, 10 * kit.D);
+      const below = (html) => say(low, html, g.y0 + game.asks * g.rh + g.gap - 28 * kit.D);
+      const show = (r) => { shown[r] = true; placeRow(r); };
+      return {
+        layout: measure,
+        draw() {
+          const goal = 0.15 + R() * 0.7;
+          rows = []; shown = [];
+          let lo = 0, hi = 1;
+          for (let q = 0; q < game.asks; q++) { const mid = (lo + hi) / 2; if (goal < mid) hi = mid; else lo = mid; rows.push({ lo, hi }); }
+          game.left.forEach((n) => { const half = n / game.n / 2; rows.push({ lo: clamp(goal - half, 0, 1), hi: clamp(goal + half, 0, 1) }); });
+          for (let r = 0; r < rows.length; r++) placeRow(r);
+          above(`<b>comparing:</b> ${places(game.n)}`);
+          below(`<b>calculating:</b> ${places(game.n)}`);
+        },
+        steps() {
+          const list = [], each = 5200 / game.asks, C = game.left.length;
+          for (let q = 0; q < game.asks; q++) list.push([900 + q * each, () => {
+            show(q);
+            above(`<b>comparing:</b> question ${q + 1}, ${places(Math.max(1, game.n / 2 ** (q + 1)))}`);
+          }]);
+          game.left.forEach((n, c) => list.push([900 + c * 900, () => {
+            show(game.asks + c);
+            below(c === C - 1 ? `<b>calculating:</b> <span class="hot">${C} calculation${C > 1 ? "s" : ""}</span>, and it is there, give or take a neighbor`
+              : `<b>calculating:</b> calculation ${c + 1}, about ${places(n)}`);
+          }]));
+          list.push([900 + game.asks * each, () => above(`<b>comparing:</b> <span class="hot">${game.asks} questions</span> for one value`)]);
+          return list;
+        },
+        hold: 4200,
+      };
+    },
+
+    /* 2. A value, the CDF, and the place it points to */
     guess(kit) {
       const SLOTS = 40, PEOPLE = 1000;
       let shape = SHAPES.bell, x = 0.82, time = 0, pointer = null, slot = -1, g;
@@ -344,7 +537,7 @@
       };
     },
 
-    /* 2. A few samples decide where to cut */
+    /* 3. A few samples decide where to cut */
     sample(kit) {
       const PIECES = 8, PER = 8, S = PIECES * PER, shape = SHAPES.groups;
       let xs = [], cuts = [], dropped = 0, cutOn = false, g;
@@ -400,7 +593,7 @@
       };
     },
 
-    /* 3. Every value moves to its piece */
+    /* 4. Every value moves to its piece */
     split(kit) {
       const PIECES = 4;
       let n, vals = [], piece = [], where = [], placed = 0, g;
@@ -454,7 +647,7 @@
       };
     },
 
-    /* 4. A straight line inside one piece, then a few swaps */
+    /* 5. A straight line inside one piece, then a few swaps */
     spread(kit) {
       const K = 16;
       let vals = [], bucket = [], state = [], x = [], wide = [], swaps = [], done = 0, lo, hi, g;
@@ -526,7 +719,71 @@
       };
     },
 
-    /* 5. A crowded bucket, and a value that repeats */
+    /* 6. As many buckets as values: how many end up sharing? */
+    luck(kit) {
+      let n, vals = [], level = [], sizes = [], moves = 0, dropped = 0, throws = 0, total = 0, counted = 0, g;
+      const note = kit.label("wrap"), foot = kit.label("wrap");
+      kit.button("Throw again ↻", () => kit.restart());
+      const placeDisc = (id, b) => {
+        const down = id < dropped, bucket = (vals[id] * n) | 0;
+        const x = down ? g.x0 + (bucket + 0.5) * g.sw : g.x0 + (id + 0.5) * g.sw;
+        const y = down ? g.base - (level[id] * 2 + 1) * g.r : g.top + ((id * 0.618) % 1) * 22 * kit.D;
+        kit.each(id, n, (j) => kit.disc(j, x, y, g.r, b));
+      };
+      const say = (html) => { note.innerHTML = html; kit.at(note, 14 * kit.D, 10 * kit.D); };
+      const tally = () => {
+        const c = [0, 0, 0, 0];
+        sizes.forEach((s) => c[Math.min(3, s)]++);
+        const pc = (k) => `<b>${Math.round((100 * c[k]) / n)}%</b>`;
+        return `buckets with none ${pc(0)} · one ${pc(1)} · two ${pc(2)} · more ${pc(3)}`;
+      };
+      return {
+        layout() {
+          const { w, h, D } = kit;
+          n = w / D > 640 ? 60 : 30;
+          g = { x0: 16 * D, base: h - 36 * D, top: 56 * D };
+          g.sw = (w - 32 * D) / n;
+          g.r = Math.min(g.sw * 0.46, (h - 100 * D) / 14, 9 * D);                    // room for a stack of 7
+        },
+        draw() {
+          vals = range(n).map(R);
+          sizes = new Array(n).fill(0); level = [];
+          moves = 0; dropped = 0;
+          for (let id = 0; id < n; id++) {
+            level[id] = sizes[(vals[id] * n) | 0]++;
+            // tidying moves a value past every bigger one that reached its bucket first
+            for (let k = 0; k < id; k++) if (((vals[k] * n) | 0) === ((vals[id] * n) | 0) && vals[k] > vals[id]) moves++;
+          }
+          sizes.fill(0);
+          for (let id = 0; id < n; id++) placeDisc(id, 0.4);
+          say(`<b>${n}</b> values, <b>${n}</b> buckets`);
+          foot.innerHTML = throws ? `average over ${throws} throw${throws > 1 ? "s" : ""}: <b>${(total / counted).toFixed(2)}</b> moves per value` : "each column is one bucket";
+          kit.at(foot, 14 * kit.D, g.base + 10 * kit.D);
+        },
+        steps() {
+          const list = [], each = 3600 / n;
+          for (let id = 0; id < n; id++) list.push([1000 + id * each, () => {
+            dropped = id + 1; sizes[(vals[id] * n) | 0]++;
+            placeDisc(id, 0.7);
+            say(tally());
+          }]);
+          list.push([5400, () => {
+            for (let id = 0; id < n; id++) placeDisc(id, sizes[(vals[id] * n) | 0] > 1 ? 1 : 0.28);
+            say("only values that <b>share a bucket</b> can be in the wrong order");
+          }]);
+          list.push([7800, () => {
+            throws++; total += moves; counted += n;
+            say(`tidying takes <span class="hot">${moves} small moves</span> for ${n} values`);
+            foot.innerHTML = `average over ${throws} throw${throws > 1 ? "s" : ""}: <b>${(total / counted).toFixed(2)}</b> moves per value`;
+            kit.at(foot, 14 * kit.D, g.base + 10 * kit.D);
+          }]);
+          return list;
+        },
+        hold: 3600,
+      };
+    },
+
+    /* 7. A crowded bucket, and a value that repeats */
     wrong(kit) {
       const K = 40;
       let mode = "crowded", vals = [], px = [], py = [], pr = [], g;
@@ -634,7 +891,56 @@
       };
     },
 
-    /* 6. Memory: one big step against two small ones */
+    /* 8. Threads from values to buckets: a rule that only goes up never crosses them */
+    order(kit) {
+      const shape = SHAPES.groups;
+      const RULES = {
+        good: (x) => shape.F(x),
+        poor: (x) => x,
+        terrible: (x) => (x < 0.6 ? 0.1 + x * 0.05 : 0.86 + x * 0.05),
+        broken: (x) => clamp(shape.F(x) + 0.17 * Math.sin(x * 24), 0, 0.999),       // goes up and down
+      };
+      let rule = "good", n = 0, vals = [], g;
+      const note = kit.label("wrap"), foot = kit.label();
+      kit.choice({ good: "Good guess", poor: "Poor guess", terrible: "Terrible guess", broken: "Broken rule" }, "good", (k) => { rule = k; kit.restart(); });
+      kit.button("New values ↻", () => { vals = []; kit.restart(); });
+      return {
+        layout() {
+          const { w, h, D } = kit, count = w / D > 640 ? 32 : 18;
+          if (count !== n) { n = count; vals = []; }
+          g = { x0: 18 * D, xw: w - 36 * D, top: 64 * D, base: h - 38 * D };
+          g.sw = g.xw / n;
+          g.r = Math.min(g.sw * 0.4, (h * 0.5) / (2 * n), 6 * D);                    // even one full stack must fit
+        },
+        draw() {
+          if (!vals.length) vals = range(n).map(() => clamp(shape.inverse(R()), 0.01, 0.99)).sort((a, b) => a - b);
+          const bucket = vals.map((x) => Math.min(n - 1, (RULES[rule](x) * n) | 0));
+          const size = new Array(n).fill(0), level = bucket.map((b) => size[b]++);
+          const crossed = new Array(n).fill(false);
+          let crossings = 0;
+          for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) if (bucket[a] > bucket[b]) { crossings++; crossed[a] = crossed[b] = true; }
+          for (let id = 0; id < n; id++) {
+            const x1 = g.x0 + vals[id] * g.xw, x2 = g.x0 + (bucket[id] + 0.5) * g.sw, y2 = g.base - (level[id] * 2 + 1) * g.r;
+            const end = g.base - (size[bucket[id]] * 2 + 1) * g.r;              // threads of one bucket meet above its stack
+            kit.each(id, n, (j) => {
+              const role = ((j / n) | 0) % 5, u = kit.u[j];
+              if (role === 0) kit.disc(j, x1, g.top, g.r, 0.9);
+              else if (role === 1) kit.disc(j, x2, y2, g.r, 0.9);
+              else kit.put(j, x1 + (x2 - x1) * u + kit.g[j] * 0.5 * kit.D, g.top + (end - g.top) * u, crossed[id] ? 1 : 0.5);
+            });
+          }
+          const most = Math.max(...size);
+          note.innerHTML = crossings
+            ? `<span class="hot">${crossings} crossing${crossings > 1 ? "s" : ""}</span>: these values would come out in the <b>wrong order</b>`
+            : `<b>0 crossings</b>, fullest bucket holds <b>${most}</b>: ${most <= 5 ? "<b>correct</b>, and quick to tidy" : "still <b>correct</b>, only slower to tidy"}`;
+          kit.at(note, 14 * kit.D, 10 * kit.D);
+          foot.textContent = "top: the values in order · bottom: the buckets";
+          kit.at(foot, 14 * kit.D, g.base + 10 * kit.D);
+        },
+      };
+    },
+
+    /* 9. Memory: one big step against two small ones */
     memory(kit) {
       const LINES = 128, PER_LINE = 8, VALUES = LINES * PER_LINE, SEGMENTS = 8, CLOSE = 20, SLOW = 12;
       const SEG_LINES = LINES / SEGMENTS;
@@ -706,16 +1012,15 @@
       };
     },
 
-    /* 7. The real measurements (Runtime Proof/graphs/runtime.csv), in nanoseconds per value */
+    /* 10. The real measurements */
     speed(kit) {
-      const SIZES = [1e2, 1e3, 1e4, 1e5, 3e5, 1e6, 2e6, 3e6, 5e6, 7e6, 1e7];
+      const SIZES = MEASURED.sizes;
       const LINES = [
-        { name: "last version", ns: [56.9, 60.4, 32.3, 25.2, 24.0, 28.6, 30.5, 33.4, 39.6, 41.6, 45.1], b: 0.42, thick: 1.6 },
-        { name: "std::sort", ns: [10.4, 12.2, 14.3, 13.8, 15.0, 15.7, 16.5, 16.8, 18.1, 18.0, 18.4], b: 0.6, thick: 1.3 },
-        { name: "this version", ns: [13.6, 11.3, 8.2, 5.8, 6.2, 6.5, 7.5, 7.3, 7.7, 8.7, 9.1], b: 1, thick: 1.8 },
+        { name: "last version", ns: MEASURED.last, b: 0.42, thick: 1.6 },
+        { name: "std::sort", ns: MEASURED.std, b: 0.6, thick: 1.3 },
+        { name: "this version", ns: MEASURED.now, b: 1, thick: 1.8 },
       ];
       const TOP = 65, DRAW_MS = 3600;
-      const pretty = (n) => (n >= 1e6 ? `${n / 1e6}M` : n >= 1e3 ? `${n / 1e3}K` : `${n}`);
       const at = SIZES.map((n) => (Math.log10(n) - 2) / 5);
       let scan = 0, g;
       const names = LINES.map((l, i) => { const d = kit.label(i === 2 ? "hot" : ""); d.textContent = l.name; return d; });
@@ -734,7 +1039,7 @@
         rule.style.opacity = 1; unit.style.opacity = 0;
         rule.style.height = `${(g.base - 40 * kit.D) / kit.D}px`;
         rule.style.transform = `translate(${X(at[i]) / kit.D}px, 40px)`;
-        read.innerHTML = `<b>${pretty(SIZES[i])}</b> values: last ${LINES[0].ns[i]} · std ${LINES[1].ns[i]} · <span class="hot">this ${LINES[2].ns[i]} ns</span>`;
+        read.innerHTML = `<b>${pretty(SIZES[i])}</b> values: last ${LINES[0].ns[i]} · std ${LINES[1].ns[i]} · <span class="hot">this ${LINES[2].ns[i]} ns</span><br>${versusStd(i)}`;
         kit.at(read, kit.w, 10 * kit.D, 1);
       });
       kit.box.addEventListener("pointerleave", () => { rule.style.opacity = 0; unit.style.opacity = 1; read.textContent = ""; });
@@ -766,7 +1071,17 @@
   };
 
   const how = (api, ui) => {
-    const boxes = [...ui.stage.closest(".page").querySelectorAll("[data-scene]")];
+    const page = ui.stage.closest(".page"), boxes = [...page.querySelectorAll("[data-scene]")];
+    // The list of steps at the top. These are buttons, because the address after # picks the page.
+    const nav = page.querySelector(".how-nav");
+    nav.innerHTML = "";
+    page.querySelectorAll(".how-step").forEach((step) => {
+      const num = step.querySelector(".how-num"), b = el("button", "how-jump");
+      b.type = "button";
+      b.innerHTML = `${num ? `<span>${num.textContent}</span> ` : ""}${step.querySelector("h3").textContent}`;
+      b.addEventListener("click", () => step.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" }));
+      nav.appendChild(b);
+    });
     const show = [-1, -1];                                  // which scene each half of the dust is showing
     let half = [], last = 0;
 
@@ -779,11 +1094,17 @@
       kit.asked = false;
       kit.restart = () => { kit.asked = true; if (show.includes(scenes.indexOf(s))) begin(s); };
       s.scene = SCENES[box.dataset.scene](kit);
+      if (s.scene.steps && !still) {
+        s.pause = kit.button("Pause", () => hold(s, !s.paused), true);
+        s.pause.classList.add("how-pause");
+      }
       return s;
     });
 
+    const hold = (s, on) => { s.paused = on; if (s.pause) s.pause.textContent = on ? "Play" : "Pause"; };
     // Starts a scene from the beginning. With reduced motion it jumps to the finished picture.
     const begin = (s) => {
+      hold(s, false);
       s.scene.draw();
       s.steps = s.scene.steps ? s.scene.steps().sort((a, b) => a[0] - b[0]) : [];
       s.next = 0; s.time = 0;
@@ -834,17 +1155,17 @@
           const y = middle(s) / api.dpr - window.scrollY;
           if (y < 0 || y > window.innerHeight) return;       // wait until the picture can be seen
           if (s.scene.tick) s.scene.tick(dt);
-          if (!s.steps.length || still) return;
+          if (!s.steps.length || still || s.paused) return;
           s.time += dt;
           while (s.next < s.steps.length && s.steps[s.next][0] <= s.time) s.steps[s.next++][1]();
           if (s.next === s.steps.length && s.time > s.steps[s.next - 1][0] + (s.scene.hold || 3000)) begin(s);
         });
       },
-      destroy() { scenes.forEach((s) => { s.kit.box.innerHTML = ""; s.kit.controls.innerHTML = ""; }); },
+      destroy() { scenes.forEach((s) => { s.kit.box.innerHTML = ""; s.kit.controls.innerHTML = ""; }); nav.innerHTML = ""; },
     };
   };
 
   window.DEMOS = window.DEMOS || {};
-  window.DEMOS["projects/sort"] = sortrace;
+  window.DEMOS["projects/sort"] = racepage;
   window.DEMOS["projects/sort/how"] = how;
 })();

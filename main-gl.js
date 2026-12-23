@@ -7,7 +7,7 @@
     const fresh = old.cloneNode(false);           // a canvas can't switch from WebGL to 2D, so swap it
     old.replaceWith(fresh);
     const s = document.createElement("script");
-    s.src = "main.js";
+    s.src = "main.js?v=20261222e";
     document.body.appendChild(s);
   };
 
